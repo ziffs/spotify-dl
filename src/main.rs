@@ -9,6 +9,7 @@ use spotify_dl::lock::InstanceLock;
 use spotify_dl::log;
 use spotify_dl::rate_limit::{PersistentRateLimiter, RateLimitConfig};
 use spotify_dl::session::create_session;
+use spotify_dl::track::MetadataCache;
 use spotify_dl::track::get_tracks;
 use spotify_dl::utils::get_dot_path;
 use std::path::PathBuf;
@@ -171,8 +172,9 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let download_ui_handle = ui.clone();
+    let metadata_cache = MetadataCache::load(session.clone())?;
     let download_task = tokio::spawn(async move {
-        let downloader = Downloader::new(session);
+        let downloader = Downloader::new(session, metadata_cache);
         let result = downloader
             .download_tracks(track, &download_options, &download_ui_handle)
             .await;

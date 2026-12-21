@@ -1,18 +1,23 @@
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::Result;
 use bytes::Bytes;
+use chrono::Utc;
 use lazy_static::lazy_static;
 use librespot::core::SpotifyUri;
 use librespot::core::session::Session;
 use librespot::core::spotify_id::SpotifyId;
 use librespot::metadata::Metadata;
-use librespot::metadata::image::Image;
 use regex::Regex;
+use serde::Deserialize;
+use serde::Serialize;
 
 use crate::encoder::tags::Tags;
-use crate::utils::clean_invalid_characters;
+use crate::utils::{clean_invalid_characters, get_dot_path};
 
 pub type AsyncFn<T> =
     Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Option<T>> + Send>> + Send + Sync>;
@@ -98,6 +103,22 @@ pub struct Track {
     pub source_playlist: Option<String>,
 }
 
+#[derive(Serialize, Deserialize)]
+pub struct CachedTrack {
+    #[serde()]
+    pub metadata: TrackMetadata,
+    #[serde(default)]
+    updated_at: chrono::DateTime<Utc>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+pub struct MetadataCache {
+    #[serde(default)]
+    tracks: HashMap<String, CachedTrack>,
+    #[serde(skip)]
+    session: Session,
+}
+
 lazy_static! {
     static ref SPOTIFY_URL_REGEX: Regex =
         Regex::new(r"https://open\.spotify\.com(?:/intl-[a-z]{2})?/(\w+)/([a-zA-Z0-9]+)").unwrap();
@@ -126,7 +147,12 @@ impl Track {
         }
     }
 
-    pub async fn metadata(&self, session: &Session) -> TrackMetadata {
+    pub async fn metadata(&self, session: &Session, cache: &mut MetadataCache) -> TrackMetadata {
+        if let Some(cached) = cache.get_track(&self.id) {
+            // TODO metadata expiry
+            return cached.metadata.clone();
+        }
+
         let metadata = librespot::metadata::Track::get(session, &self.id)
             .await
             .unwrap_or_else(|e| {
@@ -180,7 +206,9 @@ impl Track {
             })
         });
 
-        TrackMetadata::from(metadata, artists, album, image_retriever)
+        let metadata = TrackMetadata::from(metadata, artists, album, image_retriever);
+        cache.insert(&self.id, &metadata);
+        metadata
     }
 }
 
@@ -263,12 +291,13 @@ impl TrackCollection for Playlist {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct TrackMetadata {
     pub artists: Vec<ArtistMetadata>,
     pub track_name: String,
     pub album: AlbumMetadata,
     pub duration: i32,
+    #[serde(skip)]
     image_retriever: AsyncFn<Bytes>,
 }
 
@@ -355,7 +384,7 @@ impl ToString for TrackMetadata {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct ArtistMetadata {
     pub name: String,
 }
@@ -368,11 +397,11 @@ impl From<librespot::metadata::Artist> for ArtistMetadata {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AlbumMetadata {
     pub name: String,
     pub artists: Vec<String>,
-    pub cover: Option<Image>,
+    // pub cover: Option<Image>,
 }
 
 impl From<librespot::metadata::Album> for AlbumMetadata {
@@ -385,7 +414,7 @@ impl From<librespot::metadata::Album> for AlbumMetadata {
                 .iter()
                 .map(|artist| artist.name.clone())
                 .collect(),
-            cover: album.covers.first().cloned(),
+            // cover: album.covers.first().cloned(),
         }
     }
 }
@@ -397,4 +426,52 @@ fn clean_path_component(component: Option<&str>, fallback: &str) -> String {
     } else {
         cleaned
     }
+}
+
+impl MetadataCache {
+    fn new(session: Session) -> Self {
+        MetadataCache {
+            tracks: HashMap::new(),
+            session,
+        }
+    }
+
+    fn path() -> Result<PathBuf> {
+        Ok(get_dot_path()?.join("metadata_cache.json"))
+    }
+
+    pub fn load(session: Session) -> Result<Self> {
+        let path = Self::path().ok()?;
+        Self::load_from(&path, session)
+            .or(Ok(Self::new(session)))
+    }
+
+    fn load_from(path: &Path, session: Session) -> Option<Self> {
+        let content = std::fs::read_to_string(path).ok()?;
+        match serde_json::from_str(&content) {
+            Ok(mut state) => {
+                state.session = session;
+                Some(state)
+            },
+            Err(err) => {
+                tracing::warn!(
+                    "Ignoring corrupted metadata cache {}: {err}",
+                    path.display()
+                );
+                None
+            }
+        }
+    }
+
+    pub fn get_track(&self, uri: &SpotifyUri) -> Option<&CachedTrack> {
+        self.tracks.get(&uri.to_uri().expect("Spotify URI failed to serialize"))
+    }
+
+    pub fn insert(&mut self, uri: &SpotifyUri, metadata: &TrackMetadata) {
+        self.tracks.insert(uri.to_uri().expect("Spotify URI failed to serialzie"), CachedTrack{
+            metadata: metadata.clone(),
+            updated_at: Instant::now(),
+        });
+    }
+
 }

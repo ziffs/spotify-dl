@@ -8,7 +8,6 @@
 //! files named with underscores, dashes or different parentheses are found
 //! too. Confirmed matches are persisted and reused in later runs.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use itertools::Itertools;
 
@@ -140,6 +139,7 @@ pub(crate) fn find_candidates(folder: &Path, info: &LocalTrackInfo) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn local_uri(raw: &str) -> SpotifyUri {
         SpotifyUri::from_uri(raw).unwrap()

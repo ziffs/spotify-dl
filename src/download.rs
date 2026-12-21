@@ -20,6 +20,7 @@ use crate::stream::Stream;
 use crate::stream::StreamError;
 use crate::stream::StreamEvent;
 use crate::stream::StreamEventChannel;
+use crate::track::MetadataCache;
 use crate::track::Track;
 use crate::track::TrackMetadata;
 
@@ -102,6 +103,7 @@ impl LocalMatching {
 
 pub struct Downloader {
     session: Session,
+    metadata_cache: MetadataCache,
 }
 
 #[derive(Debug, Clone)]
@@ -134,8 +136,8 @@ impl DownloadOptions {
 }
 
 impl Downloader {
-    pub fn new(session: Session) -> Self {
-        Downloader { session }
+    pub fn new(session: Session, metadata_cache: MetadataCache) -> Self {
+        Downloader { session, metadata_cache }
     }
 
     /// Downloads the given tracks, updating `ui` with progress.
@@ -145,7 +147,7 @@ impl Downloader {
     /// and its percentage advanced. `Ctrl-C` in the download view requests a
     /// graceful abort between songs.
     pub async fn download_tracks(
-        self,
+        mut self,
         tracks: Vec<Track>,
         options: &DownloadOptions,
         ui: &DownloadUi,
@@ -363,12 +365,12 @@ impl Downloader {
         fields(track = %track.id)
     )]
     async fn download_track(
-        &self,
+        &mut self,
         track: &Track,
         options: &DownloadOptions,
         ui: &DownloadUi,
     ) -> Result<TrackOutcome> {
-        let metadata = track.metadata(&self.session).await;
+        let metadata = track.metadata(&self.session, &mut self.metadata_cache).await;
         tracing::info!("Downloading track: {:?}", metadata.track_name);
         ui.track_metadata(metadata.to_string(), metadata.approx_size() as u64);
 
@@ -403,7 +405,7 @@ impl Downloader {
         }
 
         let stream = Stream::new(self.session.clone());
-        let channel = match stream.stream(track).await {
+        let channel = match stream.stream(track, metadata.clone()).await {
             Ok(channel) => channel,
             Err(err) => {
                 tracing::error!("Failed to download {}: {}", metadata.to_string(), err);

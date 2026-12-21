@@ -11,7 +11,7 @@ use tokio::time::sleep;
 
 use crate::stream::channel_sink::{ChannelSink, SinkEvent};
 use crate::stream::{StreamError, StreamEvent, StreamEventChannel};
-use crate::track::Track;
+use crate::track::{Track, TrackMetadata};
 
 /// How often a track load is attempted before giving up. Unavailable tracks
 /// are never retried (see `load`).
@@ -34,8 +34,7 @@ impl Stream {
         }
     }
 
-    pub async fn stream(&self, track: &Track) -> Result<StreamEventChannel> {
-        let metadata = track.metadata(&self.session).await;
+    pub async fn stream(&self, track: &Track, metadata: TrackMetadata) -> Result<StreamEventChannel> {
         let (sink, mut channel) = ChannelSink::new(metadata);
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
 
