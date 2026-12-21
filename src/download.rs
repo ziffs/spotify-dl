@@ -2,11 +2,18 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::path::Path;
 use std::path::PathBuf;
+use std::pin::pin;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use anyhow::Result;
+use futures::future;
+use futures::future::Either;
 use librespot::core::SpotifyUri;
 use librespot::core::session::Session;
+use tokio::time::sleep;
 
 use crate::account_state::AccountState;
 use crate::download_ui::DownloadUi;
@@ -405,7 +412,25 @@ impl Downloader {
         if options.rate_limit
             && let Some(rate_limiter) = &options.rate_limiter
         {
-            rate_limiter.acquire().await?;
+            let rate_limiter_block = pin!(rate_limiter.acquire());
+            let keep_polling = Arc::new(AtomicBool::new(true));
+
+            let ui_lambda = ui.clone();
+            let keep_polling_lambda = keep_polling.clone();
+            let abort_poll = pin!(tokio::spawn(async move {
+                while keep_polling_lambda.load(Ordering::Acquire) {
+                    if ui_lambda.is_aborted() {
+                        return true;
+                    }
+                    sleep(Duration::from_millis(500)).await;
+                }
+                false
+            }));
+            if let Either::Left((result, _)) = future::select(rate_limiter_block, abort_poll).await { result? }
+            keep_polling.store(false, Ordering::Release);
+            if ui.is_aborted() {
+                return Err(anyhow::anyhow!("Download aborted"));
+            }
         }
 
         let stream = Stream::new(self.session.clone());

@@ -1050,9 +1050,7 @@ mod tests {
 
         let mut terminal = Terminal::new(TestBackend::new(70, 14)).unwrap();
         terminal
-            .draw(|frame| {
-                draw(frame, &ui, None, &mut ListState::default(), None, 0, None)
-            })
+            .draw(|frame| draw(frame, &ui, None, &mut ListState::default(), None, 0, None))
             .unwrap();
         let content = buffer_content(terminal.backend().buffer());
 
