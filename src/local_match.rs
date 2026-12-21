@@ -8,7 +8,6 @@
 //! files named with underscores, dashes or different parentheses are found
 //! too. Confirmed matches are persisted and reused in later runs.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use itertools::Itertools;
 
@@ -140,6 +139,7 @@ pub(crate) fn find_candidates(folder: &Path, info: &LocalTrackInfo) -> Result<Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn local_uri(raw: &str) -> SpotifyUri {
         SpotifyUri::from_uri(raw).unwrap()
@@ -172,6 +172,16 @@ mod tests {
         // The fuzzy pattern finds underscore variants.
         assert!(glob_match(
             "*osive*thnk*pnk*chop*suey*edit*",
+            "OSIVE_x_THNK_PNK_-_CHOP_SUEY_(EDIT).mp3"
+        ));
+        // Not all parts need to exist
+        assert!(glob_match(
+            "*osive*chop*suey*edit*",
+            "OSIVE_x_THNK_PNK_-_CHOP_SUEY_(EDIT).mp3"
+        ));
+        // Multiple stars don't break matching
+        assert!(glob_match(
+            "*osive**x*suey*edit*",
             "OSIVE_x_THNK_PNK_-_CHOP_SUEY_(EDIT).mp3"
         ));
         // Fragments must appear in order.

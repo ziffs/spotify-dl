@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::fmt;
 use std::fs;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -792,8 +793,8 @@ fn draw_question(
                     .iter()
                     .map(|candidate| {
                         ListItem::new(truncate(
-                            format!("{}/{}",
-                                &candidate.parent().unwrap_or_default().to_string_lossy(),
+                            &format!("{}/{}",
+                                &candidate.parent().unwrap_or(Path::new("??")).to_string_lossy(),
                                 &candidate.file_name().unwrap_or_default().to_string_lossy()),
                             inner.width.saturating_sub(2) as usize,
                         ))
