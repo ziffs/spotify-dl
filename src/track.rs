@@ -12,7 +12,7 @@ use librespot::metadata::image::Image;
 use regex::Regex;
 
 use crate::encoder::tags::Tags;
-use crate::utils::clean_invalid_characters;
+use crate::utils::{clean_invalid_characters, get_metadata_with_retry};
 
 pub type AsyncFn<T> =
     Arc<dyn Fn() -> Pin<Box<dyn Future<Output = Option<T>> + Send>> + Send + Sync>;
@@ -126,7 +126,7 @@ impl Track {
     }
 
     pub async fn metadata(&self, session: &Session) -> TrackMetadata {
-        let metadata = librespot::metadata::Track::get(session, &self.id)
+        let metadata = get_metadata_with_retry::<librespot::metadata::Track>(session, &self.id)
             .await
             .unwrap_or_else(|e| {
                 tracing::error!("Failed to get metadata for track {:?}: {e:?}", self.id);
@@ -136,7 +136,7 @@ impl Track {
         let mut artists = Vec::new();
         for artist in metadata.artists.iter() {
             artists.push(
-                librespot::metadata::Artist::get(session, &artist.id)
+                get_metadata_with_retry::<librespot::metadata::Artist>(session, &artist.id)
                     .await
                     .unwrap_or_else(|e| {
                         tracing::error!(
@@ -152,7 +152,7 @@ impl Track {
             );
         }
 
-        let album = librespot::metadata::Album::get(session, &metadata.album.id)
+        let album = get_metadata_with_retry::<librespot::metadata::Album>(session, &metadata.album.id)
             .await
             .unwrap_or_else(|e| {
                 tracing::error!(
