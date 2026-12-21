@@ -403,7 +403,7 @@ impl Downloader {
         }
 
         let stream = Stream::new(self.session.clone());
-        let channel = match stream.stream(track).await {
+        let channel = match stream.stream(track, metadata.duration).await {
             Ok(channel) => channel,
             Err(err) => {
                 tracing::error!("Failed to download {}: {}", metadata.to_string(), err);

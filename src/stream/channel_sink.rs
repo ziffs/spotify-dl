@@ -3,8 +3,6 @@ use librespot::playback::audio_backend::SinkError;
 use librespot::playback::convert::Converter;
 use librespot::playback::decoder::AudioPacket;
 
-use crate::track::TrackMetadata;
-
 pub enum SinkEvent {
     Write {
         bytes: usize,
@@ -22,21 +20,21 @@ pub struct ChannelSink {
 }
 
 impl ChannelSink {
-    pub fn new(track: TrackMetadata) -> (Self, SinkEventChannel) {
+    pub fn new(track_duration: i32) -> (Self, SinkEventChannel) {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
 
         (
             ChannelSink {
                 sender: tx,
                 bytes_sent: 0,
-                bytes_total: Self::convert_track_duration_to_size(&track),
+                bytes_total: Self::convert_track_duration_to_size(track_duration),
             },
             rx,
         )
     }
 
-    fn convert_track_duration_to_size(metadata: &TrackMetadata) -> usize {
-        let duration = metadata.duration / 1000;
+    fn convert_track_duration_to_size(track_duration: i32) -> usize {
+        let duration = track_duration / 1000;
         let sample_rate = 44100;
         let channels = 2;
         let bits_per_sample = 16;
