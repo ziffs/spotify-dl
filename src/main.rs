@@ -57,6 +57,12 @@ struct Opt {
         help = "Don't rate limit downloads (at most 30 downloads per 30 minutes)"
     )]
     no_rate_limit: bool,
+    #[structopt(
+        short = "L",
+        long = "no-local-tracks",
+        help = "Don't try to match spotify:local:... tracks to files in your local library."
+    )]
+    no_match_local_tracks: bool,
 }
 
 pub fn create_destination_if_required(destination: Option<String>) -> anyhow::Result<()> {
@@ -168,6 +174,7 @@ async fn main() -> anyhow::Result<()> {
         opt.force,
         !opt.no_rate_limit,
         rate_limiter.clone(),
+        !opt.no_match_local_tracks,
     );
 
     let download_ui_handle = ui.clone();

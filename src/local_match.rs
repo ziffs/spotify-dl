@@ -163,6 +163,16 @@ mod tests {
             "*osive*thnk*pnk*chop*suey*edit*",
             "OSIVE_x_THNK_PNK_-_CHOP_SUEY_(EDIT).mp3"
         ));
+        // Not all parts need to exist
+        assert!(glob_match(
+            "*osive*chop*suey*edit*",
+            "OSIVE_x_THNK_PNK_-_CHOP_SUEY_(EDIT).mp3"
+        ));
+        // Multiple stars don't break matching
+        assert!(glob_match(
+            "*osive**x*suey*edit*",
+            "OSIVE_x_THNK_PNK_-_CHOP_SUEY_(EDIT).mp3"
+        ));
         // Fragments must appear in order.
         assert!(!glob_match(
             "*chop*suey*osive*",

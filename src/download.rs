@@ -111,6 +111,7 @@ pub struct DownloadOptions {
     pub force: bool,
     pub rate_limit: bool,
     pub rate_limiter: Option<Arc<PersistentRateLimiter>>,
+    pub match_local_tracks: bool,
 }
 
 impl DownloadOptions {
@@ -120,6 +121,7 @@ impl DownloadOptions {
         force: bool,
         rate_limit: bool,
         rate_limiter: Option<Arc<PersistentRateLimiter>>,
+        match_local_tracks: bool,
     ) -> Self {
         let destination =
             destination.map_or_else(|| std::env::current_dir().unwrap(), PathBuf::from);
@@ -129,6 +131,7 @@ impl DownloadOptions {
             force,
             rate_limit,
             rate_limiter,
+            match_local_tracks,
         }
     }
 }
@@ -172,6 +175,9 @@ impl Downloader {
             // Local playlist entries cannot be downloaded from Spotify; they
             // are matched against files on disk instead.
             if crate::local_match::is_local(&track.id) {
+                if !options.match_local_tracks {
+                    continue;
+                }
                 self.resolve_local_track(&track, options, ui, &mut local, &mut playlist_files)
                     .await?;
                 continue;
